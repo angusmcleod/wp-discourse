@@ -352,6 +352,7 @@ class SSOClientTest extends UnitTest {
      * parse_request authenticates a linked user when the response has no email.
      */
     public function test_parse_request_missing_email_linked_user() {
+		$this->allow_missing_email();
 		add_user_meta( $this->user_id, 'discourse_sso_user_id', '109' );
 		unset( $this->query_args['email'] );
 		$this->set_payload( array( 'external_id' => '109' ) );
@@ -365,6 +366,7 @@ class SSOClientTest extends UnitTest {
      * parse_request does not pass an email to hooks when the response has no email.
      */
     public function test_parse_request_missing_email_hooks() {
+		$this->allow_missing_email();
 		add_user_meta( $this->user_id, 'discourse_sso_user_id', '117' );
 		unset( $this->query_args['email'] );
 		$this->set_payload( array( 'external_id' => '117' ) );
@@ -406,9 +408,7 @@ class SSOClientTest extends UnitTest {
      * parse_request does not create a user when the response has no email.
      */
     public function test_parse_request_missing_email_new_user() {
-		$options                                   = self::$plugin_options;
-		$options['sso-client-disable-create-user'] = 0;
-		$this->sso_client->setup_options( $options );
+		$this->allow_missing_email();
 		unset( $this->query_args['email'] );
 		$this->set_payload(
 			array(
@@ -431,7 +431,7 @@ class SSOClientTest extends UnitTest {
      * parse_request does not match a user with a blank email when the response has no email.
      */
     public function test_parse_request_sync_by_email_missing_email() {
-		$this->setup_sync_by_email();
+		$this->allow_missing_email( array( 'sso-client-sync-by-email' => 1 ) );
 		$blank_id = self::factory()->user->create( array( 'user_email' => '' ) );
 		$this->assertSame( '', get_userdata( $blank_id )->user_email );
 		unset( $this->query_args['email'] );
@@ -452,6 +452,7 @@ class SSOClientTest extends UnitTest {
      * parse_request does not link a logged in user with a blank email when the response has no email.
      */
     public function test_parse_request_logged_in_missing_email() {
+		$this->allow_missing_email();
 		$blank_id = self::factory()->user->create( array( 'user_email' => '' ) );
 		$this->assertSame( '', get_userdata( $blank_id )->user_email );
 		wp_set_current_user( $blank_id );
@@ -462,10 +463,41 @@ class SSOClientTest extends UnitTest {
 
 		$this->assertEmpty( get_user_meta( $blank_id, 'discourse_sso_user_id', true ) );
 		$this->assertEmpty( get_user_meta( $blank_id, 'discourse_mismatched_emails', true ) );
+		$this->assertEquals( 1, get_user_meta( $blank_id, 'discourse_missing_email', true ) );
+    }
+
+    /**
+     * parse_request rejects a response without an email when missing emails are not allowed.
+     */
+    public function test_parse_request_missing_email_not_allowed() {
+		add_user_meta( $this->user_id, 'discourse_sso_user_id', '118' );
+		unset( $this->query_args['email'] );
+		$this->set_payload( array( 'external_id' => '118' ) );
+
+		$this->sso_client->parse_request();
+
+		$this->assertFalse( is_user_logged_in() );
 
 		$log = $this->get_last_log();
-		$this->assertMatchesRegularExpression( '/sso_client.ERROR: parse_request.get_user_id/', $log );
+		$this->assertMatchesRegularExpression( '/sso_client.ERROR: parse_request.missing_email/', $log );
 		$this->assertMatchesRegularExpression( '/"code":"missing_email"/', $log );
+    }
+
+    /**
+     * set_user_notice shows a notice when Discourse did not supply an email for linking.
+     */
+    public function test_set_user_notice_missing_email() {
+		global $pagenow;
+		$pagenow = 'profile.php';
+		wp_set_current_user( $this->user_id );
+		update_user_meta( $this->user_id, 'discourse_missing_email', 1 );
+
+		ob_start();
+		$this->sso_client->set_user_notice();
+		$notice = ob_get_clean();
+
+		$this->assertStringContainsString( 'Discourse did not supply an email address', $notice );
+		$this->assertEmpty( get_user_meta( $this->user_id, 'discourse_missing_email', true ) );
     }
 
     /**
@@ -548,6 +580,13 @@ class SSOClientTest extends UnitTest {
     protected function setup_sync_by_email() {
 		$options                                   = self::$plugin_options;
 		$options['sso-client-sync-by-email']       = 1;
+		$options['sso-client-disable-create-user'] = 0;
+		$this->sso_client->setup_options( $options );
+    }
+
+    protected function allow_missing_email( $extra_options = array() ) {
+		$options                                   = array_merge( self::$plugin_options, $extra_options );
+		$options['sso-client-allow-missing-email'] = 1;
 		$options['sso-client-disable-create-user'] = 0;
 		$this->sso_client->setup_options( $options );
     }

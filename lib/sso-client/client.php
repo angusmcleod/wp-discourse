@@ -43,9 +43,20 @@ class Client extends SSOClientBase {
 
 		if ( $sso_client_enabled && 'profile.php' === $pagenow ) {
 			$user_id           = get_current_user_id();
+			$missing_email     = get_user_meta( $user_id, 'discourse_missing_email', true );
 			$mismatched_emails = get_user_meta( $user_id, 'discourse_mismatched_emails', true );
 
-			if ( $mismatched_emails ) {
+			if ( $missing_email ) {
+				$error_message = __(
+					'<div class="notice notice-error is-dismissible"><p>Discourse did not supply an email address for your account, so it could not be linked.
+                     Contact a site administrator.</p></div>',
+					'wp-discourse'
+				);
+
+				delete_user_meta( $user_id, 'discourse_missing_email' );
+
+				echo wp_kses_post( $error_message );
+			} elseif ( $mismatched_emails ) {
 				$error_message = __(
 					'<div class="notice notice-error is-dismissible"><p>To link an existing WordPress account with Discourse,
                      the email addresses of both accounts must match. Make sure you are logged into the correct Discourse account.
@@ -157,6 +168,12 @@ class Client extends SSOClientBase {
 			return;
 		}
 
+		if ( empty( $this->options['sso-client-allow-missing-email'] ) && ! $this->get_sso_response( 'email' ) ) {
+			$error = new \WP_Error( 'missing_email', __( "Discourse did not send an email address. Add email to Discourse's discourse connect provider claims setting, or enable Allow Logins Without Email.", 'wp-discourse' ) );
+			$this->handle_errors( $error, 'parse_request.missing_email' );
+			return;
+		}
+
 		$user_id = $this->get_user_id();
 
 		if ( is_wp_error( $user_id ) ) {
@@ -216,7 +233,8 @@ class Client extends SSOClientBase {
 
 				$discourse_email = $this->get_sso_response( 'email' );
 				if ( empty( $discourse_email ) ) {
-					return new \WP_Error( 'missing_email' );
+					update_user_meta( $user_id, 'discourse_missing_email', 1 );
+					return $this->redirect_to( get_edit_profile_url() );
 				}
 
 				$wp_email = wp_get_current_user()->user_email;
