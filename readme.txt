@@ -123,6 +123,10 @@ To create a coherent top menu, see our tutorial on how to make a [Custom nav hea
 
 == Changelog ==
 
+#### 2.6.7 12/09/2026
+
+- Add an 'Allow Logins Without Email' setting for the DiscourseConnect Client. When Discourse does not send an email, the `email` key is omitted from the response passed to the `wpdc_sso_client_updated_user` and `wpdc_after_sso_client_user_update` hooks.
+
 #### 2.6.6 12/04/2026
 
 - Fix email handling and empty secret validation in the DiscourseConnect Client login response.

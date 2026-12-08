@@ -649,7 +649,8 @@ class SSOSettings {
 			__( 'Allow Discourse users to log in when Discourse does not send their email address.', 'wp-discourse' ),
 			__(
 				"Only Discourse users already linked to a WordPress account can log in without an email address. Linking accounts,
-            syncing users by email and creating users need 'email' in Discourse's 'discourse connect provider claims' setting.",
+            syncing users by email and creating users need 'email' in Discourse's 'discourse connect provider claims' setting.
+            Removing 'email' from that setting does not stop Discourse sending email addresses through user webhooks or the API.",
 				'wp-discourse'
 			)
 		);
