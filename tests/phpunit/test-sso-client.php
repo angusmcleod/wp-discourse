@@ -362,7 +362,28 @@ class SSOClientTest extends UnitTest {
     }
 
     /**
-     * parse_request authenticates a linked user when the response has an invalid email.
+     * parse_request does not pass an email to hooks when the response has no email.
+     */
+    public function test_parse_request_missing_email_hooks() {
+		add_user_meta( $this->user_id, 'discourse_sso_user_id', '117' );
+		unset( $this->query_args['email'] );
+		$this->set_payload( array( 'external_id' => '117' ) );
+		$hook_query = null;
+		$filter     = function ( $updated_user, $query ) use ( &$hook_query ) {
+			$hook_query = $query;
+			return $updated_user;
+		};
+		add_filter( 'wpdc_sso_client_updated_user', $filter, 10, 2 );
+
+		$this->sso_client->parse_request();
+
+		remove_filter( 'wpdc_sso_client_updated_user', $filter, 10 );
+		$this->assertEquals( $this->user_id, get_current_user_id() );
+		$this->assertArrayNotHasKey( 'email', $hook_query );
+    }
+
+    /**
+     * parse_request rejects a linked user when the response has an invalid email.
      */
     public function test_parse_request_invalid_email_linked_user() {
 		add_user_meta( $this->user_id, 'discourse_sso_user_id', '116' );
@@ -375,7 +396,10 @@ class SSOClientTest extends UnitTest {
 
 		$this->sso_client->parse_request();
 
-		$this->assertEquals( $this->user_id, get_current_user_id() );
+		$this->assertFalse( is_user_logged_in() );
+
+		$log = $this->get_last_log();
+		$this->assertMatchesRegularExpression( '/sso_client.ERROR: parse_request.invalid_response/', $log );
     }
 
     /**
@@ -400,7 +424,7 @@ class SSOClientTest extends UnitTest {
 
 		$log = $this->get_last_log();
 		$this->assertMatchesRegularExpression( '/sso_client.ERROR: parse_request.get_user_id/', $log );
-		$this->assertMatchesRegularExpression( '/"code":"invalid_email"/', $log );
+		$this->assertMatchesRegularExpression( '/"code":"missing_email"/', $log );
     }
 
     /**
@@ -437,11 +461,15 @@ class SSOClientTest extends UnitTest {
 		$this->sso_client->parse_request();
 
 		$this->assertEmpty( get_user_meta( $blank_id, 'discourse_sso_user_id', true ) );
-		$this->assertEquals( 1, get_user_meta( $blank_id, 'discourse_mismatched_emails', true ) );
+		$this->assertEmpty( get_user_meta( $blank_id, 'discourse_mismatched_emails', true ) );
+
+		$log = $this->get_last_log();
+		$this->assertMatchesRegularExpression( '/sso_client.ERROR: parse_request.get_user_id/', $log );
+		$this->assertMatchesRegularExpression( '/"code":"missing_email"/', $log );
     }
 
     /**
-     * parse_request does not create a user when the response has an invalid email.
+     * parse_request rejects a response with an invalid email.
      */
     public function test_parse_request_invalid_email() {
 		$this->setup_sync_by_email();
@@ -459,8 +487,7 @@ class SSOClientTest extends UnitTest {
 		$this->assertFalse( get_user_by( 'login', 'invalid_email' ) );
 
 		$log = $this->get_last_log();
-		$this->assertMatchesRegularExpression( '/sso_client.ERROR: parse_request.get_user_id/', $log );
-		$this->assertMatchesRegularExpression( '/"code":"invalid_email"/', $log );
+		$this->assertMatchesRegularExpression( '/sso_client.ERROR: parse_request.invalid_response/', $log );
     }
 
     /**

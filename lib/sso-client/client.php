@@ -215,9 +215,12 @@ class Client extends SSOClientBase {
 				}
 
 				$discourse_email = $this->get_sso_response( 'email' );
-				$wp_email        = wp_get_current_user()->user_email;
-				// A WordPress user can have a blank email, which must never count as a match.
-				if ( ! empty( $discourse_email ) && $discourse_email === $wp_email ) {
+				if ( empty( $discourse_email ) ) {
+					return new \WP_Error( 'missing_email' );
+				}
+
+				$wp_email = wp_get_current_user()->user_email;
+				if ( $discourse_email === $wp_email ) {
 					update_user_meta( $user_id, 'discourse_sso_user_id', $this->get_sso_response( 'external_id' ) );
 					update_user_meta( $user_id, 'discourse_sso_client_synced', 1 );
 					return $this->redirect_to( $redirect );
@@ -251,9 +254,9 @@ class Client extends SSOClientBase {
         }
 
 			if ( empty( $user_query_results ) ) {
-        if ( empty( $email ) ) {
-					return new \WP_Error( 'invalid_email' );
-        }
+				if ( empty( $email ) ) {
+					return new \WP_Error( 'missing_email' );
+				}
 
         $user_password = wp_generate_password( 12, true );
 
@@ -394,9 +397,9 @@ class Client extends SSOClientBase {
 					$errors->add( 'discourse_sso_no_matching_user', $message );
             break;
 
-				case 'invalid_email':
-					$message = __( 'Discourse did not supply a valid email address for your account.', 'wp-discourse' );
-					$errors->add( 'discourse_sso_invalid_email', $message );
+				case 'missing_email':
+					$message = __( 'Discourse did not supply an email address for your account.', 'wp-discourse' );
+					$errors->add( 'discourse_sso_missing_email', $message );
 					break;
 
 				default:
@@ -468,12 +471,18 @@ class Client extends SSOClientBase {
 			return null;
 		}
 
-		// Only the email exactly as signed is ever used. Anything else is treated as no email.
-		$valid_email       = is_string( $email ) && is_email( $email ) && sanitize_email( $email ) === $email;
-		$response['email'] = $valid_email ? $email : '';
+		unset( $response['email'] );
 
-		if ( ! empty( $return_key ) && isset( $response[ $return_key ] ) ) {
-			return $response[ $return_key ];
+		if ( '' !== $email ) {
+			if ( ! is_string( $email ) || ! is_email( $email ) || sanitize_email( $email ) !== $email ) {
+				return null;
+			}
+
+			$response['email'] = $email;
+		}
+
+		if ( ! empty( $return_key ) ) {
+			return isset( $response[ $return_key ] ) ? $response[ $return_key ] : null;
 		}
 
 		return $response;
