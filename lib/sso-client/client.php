@@ -273,7 +273,7 @@ class Client extends SSOClientBase {
 
 			if ( empty( $user_query_results ) ) {
 				if ( empty( $email ) ) {
-					return new \WP_Error( 'missing_email' );
+					return new \WP_Error( 'missing_email', __( 'Discourse did not send an email address, which is needed to create a user.', 'wp-discourse' ) );
 				}
 
         $user_password = wp_generate_password( 12, true );

@@ -405,6 +405,27 @@ class SSOClientTest extends UnitTest {
     }
 
     /**
+     * parse_request rejects a linked user when the response has an invalid email and missing emails are allowed.
+     */
+    public function test_parse_request_invalid_email_linked_user_missing_email_allowed() {
+		$this->allow_missing_email();
+		add_user_meta( $this->user_id, 'discourse_sso_user_id', '119' );
+		$this->set_payload(
+			array(
+				'email'       => 'not-an-email',
+				'external_id' => '119',
+			)
+		);
+
+		$this->sso_client->parse_request();
+
+		$this->assertFalse( is_user_logged_in() );
+
+		$log = $this->get_last_log();
+		$this->assertMatchesRegularExpression( '/sso_client.ERROR: parse_request.invalid_response/', $log );
+    }
+
+    /**
      * parse_request does not create a user when the response has no email.
      */
     public function test_parse_request_missing_email_new_user() {
@@ -428,9 +449,9 @@ class SSOClientTest extends UnitTest {
     }
 
     /**
-     * parse_request does not match a user with a blank email when the response has no email.
+     * parse_request skips sync by email when the response has no email.
      */
-    public function test_parse_request_sync_by_email_missing_email() {
+    public function test_parse_request_sync_by_email_skipped_without_email() {
 		$this->allow_missing_email( array( 'sso-client-sync-by-email' => 1 ) );
 		$blank_id = self::factory()->user->create( array( 'user_email' => '' ) );
 		$this->assertSame( '', get_userdata( $blank_id )->user_email );
